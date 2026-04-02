@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>JS Compose Studio Pro</title>
+    <style>
+        :root {
+            --bg-dark: #121212;
+            --panel-bg: #1e1e1e;
+            --border: #333;
+            --text: #e0e0e0;
+            --accent-piano: #4a90e2;
+            --accent-guitar: #43a047;
+            --accent-drums: #e53935;
+            --accent-synth: #f39c12;
+            --cell-off: #2a2a2a;
+            --cell-on: #ffffff;
+            --key-white: #f0f0f0;
+            --key-black: #222;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-dark);
+            color: var(--text);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* --- タブエリア --- */
+        .tab-bar {
+            display: flex;
+            background: #000;
+            padding: 10px 10px 0;
+            gap: 5px;
+            border-bottom: 2px solid var(--border);
+        }
+
+        .tab {
+            background: var(--panel-bg);
+            padding: 8px 15px;
+            border-radius: 8px 8px 0 0;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid var(--border);
+            border-bottom: none;
+            transition: 0.2s;
+        }
+
+        .tab.active {
+            background: var(--active-color, var(--accent-piano));
+            color: white;
+        }
+
+        .tab input {
+            background: transparent;
+            border: none;
+            color: inherit;
+            width: 80px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .tab .btn-close {
+            font-weight: bold;
+            opacity: 0.6;
+        }
+
+        .tab .btn-close:hover { opacity: 1; }
+
+        .btn-add-tab {
+            background: #333;
+            border: none;
+            color: white;
+            padding: 5px 15px;
+            border-radius: 5px 5px 0 0;
+            cursor: pointer;
+        }
+
+        /* --- メインパネル --- */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            background: var(--panel-bg);
+            padding: 12px;
+            border-radius: 8px;
+            align-items: center;
+        }
+
+        .control-group { display: flex; align-items: center; gap: 8px; }
+
+        button, select, input[type="number"] {
+            background: #333;
+            border: 1px solid #444;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .btn-play { background: #2e7d32; font-weight: bold; min-width: 80px; }
+        .btn-play.playing { background: #c62828; }
+
+        /* --- シーケンサー --- */
+        .sequencer-layout {
+            position: relative;
+            display: flex;
+            background: #000;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        .labels {
+            display: flex;
+            flex-direction: column;
+            width: 60px;
+        }
+
+        .label {
+            height: 30px;
+            display: flex;
+            align-items: center;
+            font-size: 12px;
+            color: #888;
+            border-bottom: 1px solid #111;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(16, 1fr);
+            flex: 1;
+            gap: 2px;
+            background: #111;
+        }
+
+        .cell {
+            height: 30px;
+            background: var(--cell-off);
+            position: relative;
+            cursor: pointer;
+            box-sizing: border-box;
+        }
+
+        /* セル状態 */
+        .cell.active-single { background: var(--cell-on); border: 1px solid #ccc; }
+        .cell.active-long-start { 
+            background: var(--active-color); 
+            border-radius: 5px 0 0 5px;
+            box-shadow: inset 2px 0 5px rgba(0,0,0,0.3);
+        }
+        .cell.active-long-mid { 
+            background: var(--active-color); 
+            opacity: 0.8;
+        }
+        /* 長音の視覚模様 */
+        .cell.active-long-start::after, .cell.active-long-mid::after {
+            content: ">>>>";
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 10px;
+            color: rgba(255,255,255,0.3);
+            letter-spacing: 2px;
+        }
+
+        /* 減衰アイコン */
+        .cell.decay-off::before {
+            content: "∞";
+            position: absolute;
+            top: 1px; right: 2px;
+            font-size: 12px;
+            color: #ffeb3b;
+            z-index: 2;
+        }
+
+        /* 再生バー */
+        .play-bar {
+            position: absolute;
+            top: 10px; bottom: 10px;
+            width: 3px;
+            background: rgba(255, 255, 255, 0.8);
+            box-shadow: 0 0 10px white;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* --- 鍵盤 --- */
+        .keyboard-area {
+            height: 140px;
+            background: #000;
+            position: relative;
+            border-top: 4px solid var(--border);
+        }
+
+        .keyboard {
+            display: flex;
+            height: 100%;
+            width: 100%;
+            position: relative;
+        }
+
+        .k-white {
+            flex: 1;
+            background: var(--key-white);
+            border: 1px solid #ccc;
+            border-radius: 0 0 4px 4px;
+            z-index: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding-bottom: 5px;
+            font-size: 10px;
+            color: #999;
+        }
+
+        .k-black {
+            position: absolute;
+            background: var(--key-black);
+            width: 1.4%;
+            height: 60%;
+            z-index: 2;
+            border-radius: 0 0 3px 3px;
+            cursor: pointer;
+        }
+
+        .k-white.active, .k-black.active {
+            background: #ffeb3b !important;
+        }
+
+        /* ヘルプ */
+        .shortcut-hint {
+            font-size: 11px;
+            color: #666;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="tab-bar" id="tabBar">
+    <button class="btn-add-tab" id="btnAddTab">＋ 新規タブ</button>
+</div>
+
+<main class="main-content">
+    <div class="controls">
+        <div class="control-group">
+            <button id="btnPlay" class="btn-play">再生</button>
+            <button id="btnReset">位置リセット</button>
+            <button id="btnClear">一括削除</button>
+        </div>
+        <div class="control-group">
+            <label>楽器:</label>
+            <select id="selectInst">
+                <option value="piano">ピアノ</option>
+                <option value="guitar">ギター</option>
+                <option value="drums">ドラム</option>
+                <option value="synth">シンセ</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>BPM:</label>
+            <input type="number" id="inputBpm" value="120" min="60" max="180">
+        </div>
+        <div class="control-group">
+            <label>オクターブ:</label>
+            <select id="selectOct">
+                <option value="1">低音域 (C1-C2)</option>
+                <option value="2">中低域 (C2-C3)</option>
+                <option value="3" selected>標準 (C3-C4)</option>
+                <option value="4">中高域 (C4-C5)</option>
+                <option value="5">高音域 (C5-C6)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>レート:</label>
+            <select id="selectRate">
+                <option value="16">4小節</option>
+                <option value="8">2小節</option>
+                <option value="4">1小節</option>
+                <option value="2">2分音符</option>
+                <option value="1">4分音符</option>
+                <option value="0.5">8分音符</option>
+                <option value="0.25" selected>16分音符</option>
+                <option value="0.125">32分音符</option>
+                <option value="0.0625">64分音符</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="sequencer-layout">
+        <div id="playBar" class="play-bar"></div>
+        <div class="labels" id="noteLabels"></div>
+        <div class="grid" id="noteGrid"></div>
+    </div>
+    
+    <div class="shortcut-hint">
+        ショートカット: [Ctrl+Z/Delete] 戻る | [Ctrl+A] 前へ | [Ctrl+D] 次へ | [右クリック] 減衰ON/OFF
+    </div>
+</main>
+
+<div class="keyboard-area">
+    <div class="keyboard" id="pianoKeyboard"></div>
+</div>
+
+<script>
+/**
+ * 高機能楽曲作成ソフト
+ * ES6 Class architecture
+ */
+
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const COLORS = { piano: '#4a90e2', guitar: '#43a047', drums: '#e53935', synth: '#f39c12' };
+
+class Track {
+    constructor(id, name = "トラック") {
+        this.id = id;
+        this.name = name;
+        this.instrument = 'piano';
+        this.bpm = 120;
+        this.octave = 3;
+        this.stepRate = 0.25;
+        // 13音階(1オクターブ+トップC) x 16ステップ
+        // 各セル: { type: 0|1|2|3, decay: boolean }
+        this.grid = Array.from({ length: 13 }, () => Array.from({ length: 16 }, () => ({ type: 0, decay: true })));
+        this.history = [];
+    }
+
+    saveState() {
+        this.history.push(JSON.stringify(this.grid));
+        if (this.history.length > 50) this.history.shift();
+    }
+
+    undo() {
+        if (this.history.length > 0) {
+            this.grid = JSON.parse(this.history.pop());
+            return true;
+        }
+        return false;
+    }
+}
+
+class AudioManager {
+    constructor() {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    playNote(midi, duration, useDecay, instrument) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const freq = 440 * Math.pow(2, (midi - 69) / 12);
+        
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        
+        // 簡易シンセ設定
+        if (instrument === 'piano') osc.type = 'triangle';
+        else if (instrument === 'guitar') osc.type = 'sawtooth';
+        else if (instrument === 'synth') osc.type = 'square';
+        else if (instrument === 'drums') { this.playDrum(midi); return; }
+
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+
+        if (useDecay) {
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        } else {
+            gain.gain.setValueAtTime(0.3, this.ctx.currentTime + duration - 0.05);
+            gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + duration);
+        }
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+
+        this.highlightKey(midi, duration);
+    }
+
+    playDrum(midi) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const type = midi % 12;
+
+        if (type < 4) { // Kick
+            osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+        } else { // Snare/Noise
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+        }
+        gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.1);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+    }
+
+    highlightKey(midi, duration) {
+        const el = document.getElementById(`key-${midi}`);
+        if (el) {
+            el.classList.add('active');
+            setTimeout(() => el.classList.remove('active'), duration * 1000);
+        }
+    }
+}
+
+class App {
+    constructor() {
+        this.tracks = [new Track(Date.now(), "トラック 1")];
+        this.currentTrackIdx = 0;
+        this.audio = new AudioManager();
+        this.isPlaying = false;
+        this.currentStep = 0;
+        this.timer = null;
+
+        // ドラッグ制御
+        this.isDragging = false;
+        this.dragStart = { r: -1, c: -1 };
+
+        this.init();
+    }
+
+    get activeTrack() { return this.tracks[this.currentTrackIdx]; }
+
+    init() {
+        this.setupDOM();
+        this.setupEventListeners();
+        this.renderKeyboard();
+        this.syncUI();
+    }
+
+    setupDOM() {
+        this.dom = {
+            tabBar: document.getElementById('tabBar'),
+            grid: document.getElementById('noteGrid'),
+            labels: document.getElementById('noteLabels'),
+            playBar: document.getElementById('playBar'),
+            btnPlay: document.getElementById('btnPlay'),
+            keyboard: document.getElementById('pianoKeyboard')
+        };
+    }
+
+    setupEventListeners() {
+        document.getElementById('btnAddTab').onclick = () => this.addTrack();
+        document.getElementById('btnPlay').onclick = () => this.togglePlay();
+        document.getElementById('btnReset').onclick = () => this.resetPlayback();
+        document.getElementById('btnClear').onclick = () => this.clearActiveGrid();
+        
+        document.getElementById('selectInst').onchange = (e) => this.updateTrackSetting('instrument', e.target.value);
+        document.getElementById('inputBpm').onchange = (e) => this.activeTrack.bpm = e.target.value;
+        document.getElementById('selectOct').onchange = (e) => this.updateTrackSetting('octave', parseInt(e.target.value));
+        document.getElementById('selectRate').onchange = (e) => this.activeTrack.stepRate = parseFloat(e.target.value);
+
+        // ショートカット
+        window.addEventListener('keydown', (e) => this.handleShortcuts(e));
+        window.addEventListener('mouseup', () => this.isDragging = false);
+    }
+
+    handleShortcuts(e) {
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && e.key === 'z' || e.key === 'Delete') {
+            if (this.activeTrack.undo()) this.renderGrid();
+        } else if (ctrl && e.key === 'a') {
+            e.preventDefault();
+            this.currentStep = (this.currentStep - 1 + 16) % 16;
+            this.updatePlayhead();
+        } else if (ctrl && e.key === 'd') {
+            e.preventDefault();
+            this.currentStep = (this.currentStep + 1) % 16;
+            this.updatePlayhead();
+        }
+    }
+
+    // --- トラック管理 ---
+    addTrack() {
+        const t = new Track(Date.now(), `トラック ${this.tracks.length + 1}`);
+        this.tracks.push(t);
+        this.currentTrackIdx = this.tracks.length - 1;
+        this.syncUI();
+    }
+
+    removeTrack(idx, e) {
+        e.stopPropagation();
+        if (this.tracks.length <= 1) return;
+        this.tracks.splice(idx, 1);
+        this.currentTrackIdx = Math.max(0, idx - 1);
+        this.syncUI();
+    }
+
+    syncUI() {
+        this.renderTabs();
+        const tr = this.activeTrack;
+        document.getElementById('selectInst').value = tr.instrument;
+        document.getElementById('inputBpm').value = tr.bpm;
+        document.getElementById('selectOct').value = tr.octave;
+        document.getElementById('selectRate').value = tr.stepRate;
+        document.documentElement.style.setProperty('--active-color', COLORS[tr.instrument]);
+        this.renderGrid();
+    }
+
+    renderTabs() {
+        const btnAdd = document.getElementById('btnAddTab');
+        [...this.dom.tabBar.querySelectorAll('.tab')].forEach(el => el.remove());
+
+        this.tracks.forEach((tr, i) => {
+            const tab = document.createElement('div');
+            tab.className = `tab ${i === this.currentTrackIdx ? 'active' : ''}`;
+            if (i === this.currentTrackIdx) tab.style.setProperty('--active-color', COLORS[tr.instrument]);
+
+            const input = document.createElement('input');
+            input.value = tr.name;
+            input.onclick = (e) => e.stopPropagation();
+            input.onchange = (e) => tr.name = e.target.value;
+
+            const close = document.createElement('span');
+            close.className = 'btn-close';
+            close.innerHTML = '×';
+            close.onclick = (e) => this.removeTrack(i, e);
+
+            tab.onclick = () => { this.currentTrackIdx = i; this.syncUI(); };
+            tab.append(input, close);
+            this.dom.tabBar.insertBefore(tab, btnAdd);
+        });
+    }
+
+    updateTrackSetting(key, val) {
+        this.activeTrack[key] = val;
+        this.syncUI();
+    }
+
+    // --- シーケンサー ---
+    renderGrid() {
+        this.dom.grid.innerHTML = '';
+        this.dom.labels.innerHTML = '';
+        const tr = this.activeTrack;
+
+        for (let r = 0; r < 13; r++) {
+            // ラベル
+            const noteIdx = (12 - r) % 12;
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.innerText = `${NOTES[noteIdx]}${tr.octave + (r === 0 ? 1 : 0)}`;
+            this.dom.labels.appendChild(lbl);
+
+            // セル
+            for (let c = 0; c < 16; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                const cellData = tr.grid[r][c];
+                
+                if (cellData.type === 1) cell.classList.add('active-single');
+                if (cellData.type === 2) cell.classList.add('active-long-start');
+                if (cellData.type === 3) cell.classList.add('active-long-mid');
+                if (!cellData.decay) cell.classList.add('decay-off');
+
+                cell.onmousedown = (e) => this.handleCellDown(r, c, e);
+                cell.onmouseenter = () => this.handleCellEnter(r, c);
+                cell.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    if (tr.grid[r][c].type > 0) {
+                        tr.saveState();
+                        tr.grid[r][c].decay = !tr.grid[r][c].decay;
+                        this.renderGrid();
+                    }
+                };
+                this.dom.grid.appendChild(cell);
+            }
+        }
+        this.updatePlayhead();
+    }
+
+    handleCellDown(r, c, e) {
+        if (e.button !== 0) return;
+        this.activeTrack.saveState();
+        this.isDragging = true;
+        this.dragStart = { r, c };
+
+        if (this.activeTrack.grid[r][c].type > 0) {
+            this.clearChain(r, c);
+        } else {
+            this.activeTrack.grid[r][c].type = 1;
+            this.audio.playNote(this.rowToMidi(r), 0.3, true, this.activeTrack.instrument);
+        }
+        this.renderGrid();
+    }
+
+    handleCellEnter(r, c) {
+        if (!this.isDragging || r !== this.dragStart.r) return;
+        const startC = this.dragStart.c;
+        if (c > startC) {
+            this.activeTrack.grid[r][startC].type = 2;
+            for (let i = startC + 1; i <= c; i++) {
+                this.activeTrack.grid[r][i].type = 3;
+            }
+            this.renderGrid();
+        }
+    }
+
+    clearChain(r, c) {
+        const row = this.activeTrack.grid[r];
+        const targetType = row[c].type;
+        row[c] = { type: 0, decay: true };
+        // 前後連鎖消去
+        let i = c + 1;
+        while(i < 16 && row[i].type === 3) { row[i] = { type: 0, decay: true }; i++; }
+        if (targetType === 3) {
+            let j = c - 1;
+            while(j >= 0) {
+                const prev = row[j].type;
+                row[j] = { type: 0, decay: true };
+                if (prev === 2) break;
+                j--;
+            }
+        }
+    }
+
+    clearActiveGrid() {
+        this.activeTrack.saveState();
+        this.activeTrack.grid.forEach(r => r.fill({ type: 0, decay: true }));
+        this.renderGrid();
+    }
+
+    // --- 再生制御 ---
+    togglePlay() {
+        this.isPlaying = !this.isPlaying;
+        if (this.isPlaying) {
+            this.dom.btnPlay.innerText = "停止";
+            this.dom.btnPlay.classList.add('playing');
+            this.currentStep = 0; // 毎回最初から再生
+            this.runSequencer();
+        } else {
+            this.dom.btnPlay.innerText = "再生";
+            this.dom.btnPlay.classList.remove('playing');
+            clearTimeout(this.timer);
+        }
+    }
+
+    resetPlayback() {
+        this.currentStep = 0;
+        this.updatePlayhead();
+        if (this.isPlaying) {
+            clearTimeout(this.timer);
+            this.runSequencer();
+        }
+    }
+
+    runSequencer() {
+        if (!this.isPlaying) return;
+        const tr = this.activeTrack;
+        
+        for (let r = 0; r < 13; r++) {
+            const cell = tr.grid[r][this.currentStep];
+            if (cell.type === 1 || cell.type === 2) {
+                const midi = this.rowToMidi(r);
+                let dur = 0.2;
+                if (cell.type === 2) {
+                    let len = 1;
+                    let n = this.currentStep + 1;
+                    while(n < 16 && tr.grid[r][n].type === 3) { len++; n++; }
+                    dur = len * (60 / tr.bpm) * tr.stepRate * 4;
+                }
+                this.audio.playNote(midi, dur, cell.decay, tr.instrument);
+            }
+        }
+
+        this.updatePlayhead();
+        const stepMs = (60000 / tr.bpm) * tr.stepRate * 4;
+        this.currentStep = (this.currentStep + 1) % 16;
+        this.timer = setTimeout(() => this.runSequencer(), stepMs);
+    }
+
+    updatePlayhead() {
+        const gridWidth = this.dom.grid.offsetWidth;
+        const x = 60 + (this.currentStep * (gridWidth / 16));
+        this.dom.playBar.style.left = x + 'px';
+    }
+
+    rowToMidi(r) {
+        return (this.activeTrack.octave + 1) * 12 + (12 - r);
+    }
+
+    // --- 鍵盤 ---
+    renderKeyboard() {
+        this.dom.keyboard.innerHTML = '';
+        let whiteKeys = 0;
+        // MIDI 24(C1) から 84(C6) まで (5オクターブ)
+        for (let m = 24; m <= 84; m++) {
+            const isBlack = NOTES[m % 12].includes('#');
+            const key = document.createElement('div');
+            key.id = `key-${m}`;
+            if (!isBlack) {
+                key.className = 'k-white';
+                if (m % 12 === 0) key.innerText = `C${Math.floor(m/12)-1}`;
+                key.style.left = (whiteKeys * (100 / 36)) + '%';
+                key.style.width = (100 / 36) + '%';
+                whiteKeys++;
+            } else {
+                key.className = 'k-black';
+                const offset = (whiteKeys * (100 / 36)) - (100 / 36 * 0.7);
+                key.style.left = offset + '%';
+                key.style.width = (100 / 36 * 0.7) + '%';
+            }
+            key.onmousedown = () => this.handleKeyPress(m);
+            this.dom.keyboard.appendChild(key);
+        }
+    }
+
+    handleKeyPress(midi) {
+        this.audio.playNote(midi, 0.5, true, this.activeTrack.instrument);
+        const tr = this.activeTrack;
+        const rel = midi - (tr.octave + 1) * 12;
+        if (rel >= 0 && rel <= 12) {
+            tr.saveState();
+            tr.grid[12 - rel][this.currentStep].type = 1;
+            this.renderGrid();
+        }
+    }
+}
+
+// 起動
+const app = new App();
+</script>
+</body>
+</html>
